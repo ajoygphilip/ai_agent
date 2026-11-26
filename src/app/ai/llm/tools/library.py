@@ -1,6 +1,6 @@
 from app.ai.llm.tools import tool
 from app.config import settings
-from tavily import TavilyClient,AsyncTavilyClient
+from tavily import TavilyClient, AsyncTavilyClient
 import asyncio
 
 

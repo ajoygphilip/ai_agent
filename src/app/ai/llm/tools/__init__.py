@@ -1,5 +1,4 @@
 from __future__ import annotations
-import inspect
 from typing import Callable, Any
 from abc import ABC, abstractmethod
 import inspect
@@ -7,6 +6,7 @@ from app.ai.exceptions import ToolCallException
 from app.ai.models import ToolSpec
 from pydantic import create_model, ValidationError, BaseModel
 import asyncio
+
 
 class BaseTool(ABC):
     def __init__(
@@ -70,10 +70,7 @@ class FunctionTool(BaseTool):
 
     async def execute(self, *args, **kwargs) -> Any:
         try:
-
-            call_kwargs = (
-                self.model(**kwargs).model_dump() if self.model else kwargs
-            )
+            call_kwargs = self.model(**kwargs).model_dump() if self.model else kwargs
             if self._is_async_handler():
                 result = await self.handler(**call_kwargs)
             else:
