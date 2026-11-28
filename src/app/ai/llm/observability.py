@@ -8,7 +8,7 @@ class LLMTracer:
         self.inner, self.name = inner, name
 
     async def generate(self, request: LLMRequest, **kw) -> LLMResponse:
-        async with span(self.name, n_messages=len(request.messages)) as rec:  # pyright: ignore[reportCallIssue]
+        async with span(self.name, n_messages=len(request.messages)) as rec: 
             resp = await self.inner.generate(request, **kw)
             in_tokens = 0
             out_tokens = 0
@@ -16,7 +16,7 @@ class LLMTracer:
                 in_tokens = resp.usage.input_tokens
                 out_tokens = resp.usage.output_tokens
 
-            rec.update(
+            rec.attrs.update(
                 model=resp.model,
                 finish=resp.finish_reason,
                 in_tokens=in_tokens,
