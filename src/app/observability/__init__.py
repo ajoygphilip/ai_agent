@@ -1,7 +1,7 @@
 import asyncio
 import time
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 
@@ -21,7 +21,7 @@ def reset_sink(token):
 
 
 @asynccontextmanager
-async def span(name: str, **attrs) -> AsyncGenerator:
+async def span(name: str, **attrs) -> AsyncIterator[Span]:
     sink = _sink.get()
     if sink is None:
         yield _NOOP_SPAN
@@ -65,12 +65,14 @@ async def span(name: str, **attrs) -> AsyncGenerator:
         try:
             sink(rec)
         except Exception as e:
-            print(e)
+            # print(e)
             pass
 
 
 __all__ = [
     "span",
+    "Span",
+    "Sink",
     "set_sink",
     "reset_sink",
 ]
