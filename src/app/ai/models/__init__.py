@@ -1,7 +1,9 @@
 from __future__ import annotations
+
 from enum import StrEnum
 from typing import Any, AsyncIterator, Callable, Literal, Protocol
-from pydantic import BaseModel, Field, ConfigDict
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ChatRole(StrEnum):

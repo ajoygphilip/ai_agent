@@ -1,16 +1,16 @@
 import asyncio
-
-from app.ai.models import GenerationConfig
-from app.ai.llm.observability import LLMTracer
-from app.ai.llm.providers import provider_factory
-from app.ai.agent.models import Budget, AgentResult
-from app.ai.agent.agent import AIAgent
-from app.ai.agent.session import ChatSession
-from app.ai.llm.tools.library import web_search, calculator
-
-from pydantic import BaseModel
-from datasets import load_dataset
 from typing import Awaitable
+
+from app.ai.llm.observability import LLMTracer
+from datasets import load_dataset
+from pydantic import BaseModel
+
+from app.ai.agent.agent import AIAgent
+from app.ai.agent.models import AgentResult, Budget
+from app.ai.agent.session import ChatSession
+from app.ai.llm.providers import provider_factory
+from app.ai.llm.tools.library import calculator, web_search
+from app.ai.models import GenerationConfig
 
 GAIA_PROMPT = """You are a general AI assistant. I will ask you a question.
 First, determine if you can solve this problem with your current capabilities and set "is_solvable" accordingly.
@@ -44,9 +44,7 @@ async def evaluate_problem(problem: dict, agent: AIAgent, semaphore) -> dict:
     async with semaphore:
         session = ChatSession(agent=agent, budget=Budget())
         try:
-            output = await solve_problem(
-                session, problem["Question"]
-            )
+            output = await solve_problem(session, problem["Question"])
             final_answer = output.structured_output.final_answer if output else None  # type: ignore
             is_solvable = output.structured_output.is_solvable if output else None  # type: ignore
             unsolvable_reason = (
@@ -120,6 +118,7 @@ async def run_eval(max_concurrency=5):
 
     except Exception as exc:
         import traceback
+
         traceback.print_exc()
         print(f"Request failed: {type(exc).__name__}: {exc}")
 

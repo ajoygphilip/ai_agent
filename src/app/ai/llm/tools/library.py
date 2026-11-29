@@ -1,7 +1,9 @@
+import asyncio
+
+from tavily import AsyncTavilyClient, TavilyClient
+
 from app.ai.llm.tools import tool
 from app.config import settings
-from tavily import TavilyClient, AsyncTavilyClient
-import asyncio
 
 
 @tool
@@ -13,13 +15,13 @@ async def web_search(query: str):
         *(client.search(q) for q in [query]),
         return_exceptions=True,
     )
-    
+
     return responses[0]
 
 
 import ast
-import operator
 import math
+import operator
 
 
 @tool

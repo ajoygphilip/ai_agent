@@ -1,10 +1,11 @@
 import pytest
-from app.ai.models import LLMResponse, ToolCall, Usage, ChatRole
-from app.ai.llm.providers.mock import MockLLMClient
-from app.ai.llm.tools import tool
+
 from app.ai.agent.agent import AIAgent
 from app.ai.agent.models import Budget
 from app.ai.agent.session import ChatSession
+from app.ai.llm.providers.mock import MockLLMClient
+from app.ai.llm.tools import tool
+from app.ai.models import ChatRole, LLMResponse, ToolCall, Usage
 
 
 # 1. Define a test tool with type annotations

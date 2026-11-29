@@ -1,18 +1,18 @@
-from pydantic import BaseModel, ConfigDict, Field
-from app.ai.models import (
-    LLMRequest,
-    LLMResponse,
-    Usage,
-    ToolCall,
-    ToolResult,
-    Message,
-    ChatRole,
-)
-from app.ai.llm.observability import LLMTracer
-from typing import Any, Protocol
 import uuid
 from datetime import datetime
-from typing import List, Union
+from typing import Any, List, Protocol, Union
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.ai.models import (
+    ChatRole,
+    LLMRequest,
+    LLMResponse,
+    Message,
+    ToolCall,
+    ToolResult,
+    Usage,
+)
 
 
 class Budget(BaseModel):

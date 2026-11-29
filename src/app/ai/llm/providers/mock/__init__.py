@@ -1,4 +1,4 @@
-from app.ai.models import LLMResponse, LLMRequest
+from app.ai.models import LLMRequest, LLMResponse
 
 
 class MockLLMClient:
