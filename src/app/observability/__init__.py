@@ -1,30 +1,37 @@
+import asyncio
 import time
 import uuid
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
-import asyncio
-from collections.abc import AsyncGenerator
-from app.observability.models import Span
 
+from app.observability.models import _NOOP_SPAN, Sink, Span
+
+_sink: ContextVar[Sink | None] = ContextVar("sink", default=None)
 _current_span_id: ContextVar[str | None] = ContextVar("current_span_id", default=None)
 _current_trace_id: ContextVar[str | None] = ContextVar("current_trace_id", default=None)
 
-def emit(record: Span) -> None:
-    try:
-        print(record)
-        # print("emitting", json.dumps(record, default=str))
-        pass #todo: implement later
-    except:
-         pass
+
+def set_sink(sink: Sink | None):
+    return _sink.set(sink)
+
+
+def reset_sink(token):
+    _sink.reset(token)
 
 
 @asynccontextmanager
-async def span(name: str, **attrs)->AsyncGenerator:
+async def span(name: str, **attrs) -> AsyncGenerator:
+    sink = _sink.get()
+    if sink is None:
+        yield _NOOP_SPAN
+        return
+
     start_time = time.time()
     t0 = time.perf_counter_ns()
     span_id = uuid.uuid4().hex[:16]
     parent_id = _current_span_id.get()
-    
+
     trace_id = _current_trace_id.get() or uuid.uuid4().hex
 
     token_span = _current_span_id.set(span_id)
@@ -42,10 +49,10 @@ async def span(name: str, **attrs)->AsyncGenerator:
         yield rec
         if rec.status is None:
             rec.status = "ok"
-    except asyncio.CancelledError: 
-            rec.status = "cancelled"
-            raise
-    except (BaseException,Exception) as e:
+    except asyncio.CancelledError:
+        rec.status = "cancelled"
+        raise
+    except Exception as e:
         rec.status = "error"
         rec.error = type(e).__name__
         rec.error_message = str(e)
@@ -55,7 +62,15 @@ async def span(name: str, **attrs)->AsyncGenerator:
         rec.duration_ms = round((time.perf_counter_ns() - t0) / 1_000_000, 3)
         _current_span_id.reset(token_span)
         _current_trace_id.reset(token_trace)
-        emit(rec)
+        try:
+            sink(rec)
+        except Exception as e:
+            print(e)
+            pass
 
 
-__all__ = ["span"]
+__all__ = [
+    "span",
+    "set_sink",
+    "reset_sink",
+]

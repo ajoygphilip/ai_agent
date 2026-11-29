@@ -1,8 +1,9 @@
-from dataclasses import dataclass, field
 import time
-from typing import Any, Literal
+from dataclasses import dataclass, field
+from typing import Any, Callable, Literal
 
 SpanStatus = Literal["ok", "error", "cancelled"]
+
 
 @dataclass(slots=True)
 class Span:
@@ -17,3 +18,15 @@ class Span:
     error: str | None = None
     error_message: str | None = None
     attrs: dict[str, Any] = field(default_factory=dict)
+    enabled: bool = field(default=True, repr=False)
+
+    def set(self, **attrs: Any) -> None:
+        if self.enabled:
+            self.attrs.update(attrs)
+
+
+_NOOP_SPAN = Span(trace_id="", span_id="", name="", start_time=0.0, enabled=False)
+
+Sink = Callable[["Span"], None]
+
+__all__ = ["Span", "Sink"]
