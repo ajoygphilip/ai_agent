@@ -1,27 +1,31 @@
 from __future__ import annotations
+
 import asyncio
-from typing import Any
-import json
 import uuid
+from typing import Any
+
 import boto3
 from botocore.client import BaseClient
+from botocore.config import Config
 from botocore.exceptions import (
     ClientError,
-    ReadTimeoutError,
     ConnectTimeoutError,
     EndpointConnectionError,
+    ReadTimeoutError,
 )
-from botocore.config import Config
+
+from app.ai.exceptions import *
+from app.observability import span
+
 from ....models import (
-    Message,
-    LLMRequest,
-    LLMResponse,
     ChatRole,
     GenerationConfig,
-    Usage,
+    LLMRequest,
+    LLMResponse,
+    Message,
     ToolCall,
+    Usage,
 )
-from app.ai.exceptions import *
 
 RETRYABLE = {
     "InternalServerException",
@@ -173,32 +177,37 @@ class BedrockClient:
         )
 
     async def generate(self, request: LLMRequest) -> LLMResponse:
-        # print("from client generate",request,sep="\n")
-        system, messages = self._to_provider_messages(request.messages)
-        tool_config = self._to_provider_tools(request)
+        async with span(
+            "llm.generate", n_messages=len(request.messages), model=request.model
+        ) as rec:
+            # print("from client generate",request,sep="\n")
+            system, messages = self._to_provider_messages(request.messages)
+            tool_config = self._to_provider_tools(request)
 
-        kwargs: dict[str, Any] = {"modelId": request.model, "messages": messages}
-        if system:
-            kwargs["system"] = system
-        if tool_config:
-            kwargs["toolConfig"] = tool_config
+            kwargs: dict[str, Any] = {"modelId": request.model, "messages": messages}
+            if system:
+                kwargs["system"] = system
+            if tool_config:
+                kwargs["toolConfig"] = tool_config
 
-        inference_config = self._to_provider_config(request.config or self._config)
-        if inference_config:
-            kwargs["inferenceConfig"] = inference_config
+            inference_config = self._to_provider_config(request.config or self._config)
+            if inference_config:
+                kwargs["inferenceConfig"] = inference_config
 
-        # boto3 is synchronous; keep it off the event loop
-        try:
-            response = await asyncio.to_thread(self._client.converse, **kwargs)
-        except ClientError as e:
-            code = e.response.get("Error", {}).get("Code", "")
-            exception_class = BEDROCK_ERROR_MAP.get(code, LLMException)
-            raise exception_class(str(e)) from e
-        except (ReadTimeoutError, ConnectTimeoutError) as e:
-            raise LLMTimeout(str(e)) from e
-        except EndpointConnectionError as e:
-            raise ProviderUnavailable(str(e)) from e
-        except Exception as e:
-            raise LLMException(str(e)) from e
+            # boto3 is synchronous; keep it off the event loop
+            try:
+                response = await asyncio.to_thread(self._client.converse, **kwargs)
+            except ClientError as e:
+                code = e.response.get("Error", {}).get("Code", "")
+                exception_class = BEDROCK_ERROR_MAP.get(code, LLMException)
+                raise exception_class(str(e)) from e
+            except (ReadTimeoutError, ConnectTimeoutError) as e:
+                raise LLMTimeout(str(e)) from e
+            except EndpointConnectionError as e:
+                raise ProviderUnavailable(str(e)) from e
+            except Exception as e:
+                raise LLMException(str(e)) from e
 
-        return self._to_chat_response(response, request.model)
+            ret = self._to_chat_response(response, request.model)
+            rec.set(**(ret.usage.model_dump() if ret.usage else {}))
+            return ret

@@ -1,8 +1,9 @@
-from app.ai.models import ToolCall, ToolResult
-from app.ai.llm.tools import BaseTool as Tool
-from app.ai.exceptions import ToolCallException
-import inspect
 import json
+
+from app.ai.exceptions import ToolCallException
+from app.ai.llm.tools import BaseTool as Tool
+from app.ai.models import ToolCall, ToolResult
+from app.observability import span
 
 
 class ToolExecutor:
@@ -21,40 +22,44 @@ class ToolExecutor:
         return list(self._tools.values())
 
     async def execute(self, call: ToolCall) -> ToolResult:
+        async with span("tool.execute", tool=call.name) as rec:
+            tool = self._tools.get(call.name)
+            err = None
+            output = None
 
-        tool = self._tools.get(call.name)
-        err = None
-        output = None
+            if not tool:
+                rec.status = "error"
+                return ToolResult(
+                    name=call.name,
+                    tool_call_id=call.tool_call_id,
+                    output=f"Unknown tool: '{call.name}'",
+                    is_error=True,
+                )
+            try:
+                args = call.arguments
+                if isinstance(args, str):
+                    try:
+                        args = json.loads(args)
+                    except Exception:
+                        pass
 
-        if not tool:
-            return ToolResult(
-                name=call.name,
-                tool_call_id=call.tool_call_id,
-                output=f"Unknown tool: '{call.name}'",
-                is_error=True,
-            )
-        try:
-            args = call.arguments
-            if isinstance(args, str):
-                try:
-                    args = json.loads(args)
-                except Exception:
-                    pass
+                if isinstance(args, dict):
+                    res = await tool(**args)
+                else:
+                    res = await tool(args)
 
-            if isinstance(args, dict):
-                res = await tool(**args)
-            else:
-                res = await tool(args)
-
-            output = res if isinstance(res, str) else json.dumps(res)
-            return ToolResult(
-                name=call.name, tool_call_id=call.tool_call_id, output=output
-            )
-        except Exception as e:
-            err = e
-            return ToolResult(
-                name=call.name,
-                tool_call_id=call.tool_call_id,
-                output=f"{type(err).__name__}: {err}",
-                is_error=True,
-            )
+                output = res if isinstance(res, str) else json.dumps(res)
+                result = ToolResult(
+                    name=call.name, tool_call_id=call.tool_call_id, output=output
+                )
+                rec.set(is_error=result.is_error)
+                rec.set(tool_name=tool.name)
+                return result
+            except Exception as e:
+                err = e
+                return ToolResult(
+                    name=call.name,
+                    tool_call_id=call.tool_call_id,
+                    output=f"{type(err).__name__}: {err}",
+                    is_error=True,
+                )

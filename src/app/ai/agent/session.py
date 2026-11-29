@@ -1,11 +1,15 @@
-from app.ai.agent.models import AgentResult, Budget, Event, Usage
-from app.ai.agent.agent import AIAgent
-from app.ai.models import Message, ChatRole, GenerationConfig, LLMClient
-from pydantic import BaseModel
 import json
 import sys
+import uuid
 from datetime import datetime
 from typing import Any, TextIO
+
+from pydantic import BaseModel
+
+from app.ai.agent.agent import AIAgent
+from app.ai.agent.models import AgentResult, Budget, Event, Usage
+from app.ai.models import ChatRole, GenerationConfig, LLMClient, Message
+from app.observability import span
 
 
 class ChatSession:
@@ -20,6 +24,7 @@ class ChatSession:
         self.usage = Usage()
         self.steps: int = 0
         self.last_result: AgentResult | None = None
+        self.id = uuid.uuid4()
 
     async def chat(
         self,
@@ -28,12 +33,14 @@ class ChatSession:
         user_msg = Message(role=ChatRole.USER, content=user_text)
         event = Event(author="user", contents=[user_msg])
         self.events.append(event)
-        result: AgentResult = await self.agent.run(
-            events=self.events.copy(),
-            budget=self.budget,
-        )
-        self.update_from_result(result)
-        return self.last_result
+        async with span("session.chat", agent=self.agent.name) as rec:
+            result: AgentResult = await self.agent.run(
+                events=self.events.copy(),
+                budget=self.budget,
+            )
+            rec.set(steps=result.total_steps)
+            self.update_from_result(result)
+            return self.last_result
 
     def update_from_result(self, result: AgentResult):
         self.last_result = result
@@ -95,14 +102,18 @@ class ChatSession:
             for msg in event.contents:
                 role = getattr(msg.role, "value", msg.role)
                 if msg.content:
-                    emit(f"    ├─ {str(role):<10} {self._fmt(msg.content, max_content_chars)}")
+                    emit(
+                        f"    ├─ {str(role):<10} {self._fmt(msg.content, max_content_chars)}"
+                    )
 
                 for call in msg.tool_calls or []:
                     args = self._fmt(call.arguments, max_content_chars)
                     emit(f"    │    ↳ call   {call.name}({args})")
 
                 for res in msg.tool_results or []:
-                    name = getattr(res, "name", None) or getattr(res, "tool_call_id", "?")
+                    name = getattr(res, "name", None) or getattr(
+                        res, "tool_call_id", "?"
+                    )
                     body = self._fmt(getattr(res, "content", res), max_content_chars)
                     err = " [ERROR]" if getattr(res, "is_error", False) else ""
                     emit(f"    │    ↳ result {name}{err}: {body}")
@@ -111,9 +122,11 @@ class ChatSession:
             emit("\n" + "-" * width)
             emit(f"TOTAL USAGE : {self.usage}")
             emit(f"TOTAL STEPS : {self.steps}")
-            emit(f"BUDGET      : max_steps={self.budget.max_steps} "
-                 f"max_tokens={self.budget.max_tokens} "
-                 f"timeout={self.budget.timeout_seconds}s")
+            emit(
+                f"BUDGET      : max_steps={self.budget.max_steps} "
+                f"max_tokens={self.budget.max_tokens} "
+                f"timeout={self.budget.timeout_seconds}s"
+            )
             if self.events:
                 emit(f"WALL TIME   : {self.events[-1].timestamp - t0:.2f}s")
         emit("=" * width)
