@@ -12,6 +12,12 @@ def provider_factory(provider: str) -> LLMClient:
             from app.ai.llm.providers.bedrock import BedrockClient
 
             return BedrockClient.from_settings(settings)
+        case "gemini":
+            from app.ai.llm.providers.gemini import GeminiClient
+            return GeminiClient.from_settings(settings)
+        case "groq":
+            from app.ai.llm.providers.groq import GroqClient
+            return GroqClient.from_settings(settings)
         case "mock":
             from app.ai.llm.providers.mock import MockLLMClient
 
