@@ -4,12 +4,20 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
-
+from typing import Any
+from types import MethodType
 from app.observability.models import _NOOP_SPAN, Sink, Span
+
+from opentelemetry import trace
+from opentelemetry.trace import Status, StatusCode
+
+
 
 _sink: ContextVar[Sink | None] = ContextVar("sink", default=None)
 _current_span_id: ContextVar[str | None] = ContextVar("current_span_id", default=None)
 _current_trace_id: ContextVar[str | None] = ContextVar("current_trace_id", default=None)
+
+tracer = trace.get_tracer("my-app")
 
 
 def set_sink(sink: Sink | None):
@@ -19,54 +27,30 @@ def set_sink(sink: Sink | None):
 def reset_sink(token):
     _sink.reset(token)
 
+def set_attributes(self, key=None, value=None, **kwargs):
+    if key is not None:
+        self.set_attribute(key, value)
+
+    for k, v in kwargs.items():
+        if v is not None:
+            self.set_attribute(k, v)
 
 @asynccontextmanager
-async def span(name: str, **attrs) -> AsyncIterator[Span]:
-    sink = _sink.get()
-    if sink is None:
-        yield _NOOP_SPAN
-        return
+async def span(name: str, **attrs) -> AsyncIterator[Any]:
+    with tracer.start_as_current_span(name) as otel_span:
+        otel_span.set =  MethodType(set_attributes,otel_span) # type: ignore
+        for key, value in attrs.items():
+            if value is not None:
+                otel_span.set_attribute(key, value)
 
-    start_time = time.time()
-    t0 = time.perf_counter_ns()
-    span_id = uuid.uuid4().hex[:16]
-    parent_id = _current_span_id.get()
-
-    trace_id = _current_trace_id.get() or uuid.uuid4().hex
-
-    token_span = _current_span_id.set(span_id)
-    token_trace = _current_trace_id.set(trace_id)
-
-    rec = Span(
-        trace_id=trace_id,
-        span_id=span_id,
-        parent_id=parent_id,
-        name=name,
-        start_time=start_time,
-        attrs=dict(attrs),
-    )
-    try:
-        yield rec
-        if rec.status is None:
-            rec.status = "ok"
-    except asyncio.CancelledError:
-        rec.status = "cancelled"
-        raise
-    except Exception as e:
-        rec.status = "error"
-        rec.error = type(e).__name__
-        rec.error_message = str(e)
-        raise
-    finally:
-        rec.end_time = time.time()
-        rec.duration_ms = round((time.perf_counter_ns() - t0) / 1_000_000, 3)
-        _current_span_id.reset(token_span)
-        _current_trace_id.reset(token_trace)
         try:
-            sink(rec)
+            yield otel_span
         except Exception as e:
-            # print(e)
-            pass
+            otel_span.record_exception(e)
+            otel_span.set_status(
+                Status(StatusCode.ERROR, str(e))
+            )
+            raise
 
 
 __all__ = [

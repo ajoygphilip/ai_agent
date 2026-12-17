@@ -17,6 +17,7 @@ from app.config import settings
 from app.observability import reset_sink, set_sink
 from app.observability.models import Span
 from app.observability.sinks import make_to_file_sink
+from app.observability.telemetry import setup_telemetry
 
 
 class WeatherReport(BaseModel):
@@ -27,7 +28,9 @@ class WeatherReport(BaseModel):
 
 
 async def main():
-    client = provider_factory("bedrock")
+    setup_telemetry()
+
+    client = provider_factory("groq")
     # client = LLMTracer(provider_factory("bedrock"),sink=to_file)
 
     budget = Budget()
@@ -42,7 +45,9 @@ async def main():
         tools=tools,
         client=client,
         config=config,
-        model="amazon.nova-lite-v1:0",
+        # model="amazon.nova-lite-v1:0",
+        # model="gemini-3.8-flash",
+        model="openai/gpt-oss-120b",
         # output_schema=WeatherReport,
     )
 
@@ -69,9 +74,9 @@ async def main():
                 print("\nAgent (Final Result):")
                 print(session.events[-1].extract_final_result())
 
-                if result.structured_output:
+                if result.structured_output: # type: ignore
                     print("\nValidated Structured Output (Pydantic model):")
-                    print(repr(result.structured_output))
+                    print(repr(result.structured_output))# type: ignore
 
                 print("\nUsage:")
                 print(session.usage)
