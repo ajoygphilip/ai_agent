@@ -12,3 +12,4 @@ wheels/
 .venv
 
 var
+.DS_Store
