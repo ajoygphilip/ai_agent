@@ -69,7 +69,7 @@ async def main():
                 print("\nAgent (Final Result):")
                 print(session.events[-1].extract_final_result())
 
-                if result.structured_output:
+                if result and result.structured_output:
                     print("\nValidated Structured Output (Pydantic model):")
                     print(repr(result.structured_output))
 
